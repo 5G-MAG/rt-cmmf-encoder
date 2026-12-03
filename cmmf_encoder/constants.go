@@ -18,6 +18,8 @@
 
 package cmmf_encoder
 
+// Some of the constants in this file were picked to aid this implementation,
+// rather than being limits imposed by the CMMF specification.
 const (
 	// maxSubatomSize is the maximum number of bytes that any subatom (packet,
 	// block header, bitstream header, etc.) can be. It includes the headers
@@ -35,18 +37,18 @@ const (
 	// portion of a subatom can be.
 	maxSubatomHeaderSize = 5
 
-	// minPcount is the minimum number of source symbols we can split a block
+	// minBlockNumSymbols is the minimum number of source symbols we can split a block
 	// into.
 	//
 	// Since our primary purpose is multi-path, we set this to be >1.
-	minPcount = 2
+	minBlockNumSymbols = 2
 
-	// maxPcount is the maximum number of source symbols we can split a block
+	// maxBlockNumSymbols is the maximum number of source symbols we can split a block
 	// into.
 	//
 	// For now, we only use 1 byte to express num_symbols.
 	// Hence, our range has a max of 255.
-	maxPcount = 255
+	maxBlockNumSymbols = 255
 
 	// minBlockSize is the smallest number of bytes of original data that we
 	// can support.
@@ -86,21 +88,13 @@ const (
 	// In practice, however, it is more likely to be limited by the blockSize.
 	maxSymbolSize = maxSubatomSize - maxPacketHeaderSize
 
-	// minPsize is the smallest possible 'psize' (that is, number of bytes in
+	// minPacketSize is the smallest possible packet size (that is, number of bytes in
 	// a packet including subatom and packet headers).
-	minPsize = minSubatomHeaderSize + minPacketHeaderSize + minSymbolSize
+	minPacketSize = minSubatomHeaderSize + minPacketHeaderSize + minSymbolSize
 
-	// maxPsize is the largest possible 'psize' (that is, number of bytes in
+	// maxPacketSize is the largest possible packet size (that is, number of bytes in
 	// a packet including subatom and packet headers).
-	//
-	// NOTE: '-1' because, since we adjusted the maxSubatomSize to be 2^24-1 to
-	// be in line with the decoder, we will never need a full 4 bytes to express
-	// the subatom size. Fow now, profile packets it will be 4.
-	maxPsize = maxSubatomHeaderSize - 1 + maxPacketHeaderSize + maxSymbolSize
-
-	// minPackedCoeff is the smallest number of bytes our (variable-length) packed
-	// coefficient vector will take up.
-	minPackedCoeff = 1
+	maxPacketSize = maxSubatomHeaderSize - 1 + maxPacketHeaderSize + maxSymbolSize
 )
 
 // CMMFSyncWord is the sync word we'll put at the beginning of bitstreams to

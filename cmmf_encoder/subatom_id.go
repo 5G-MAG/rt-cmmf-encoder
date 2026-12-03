@@ -26,45 +26,45 @@ import (
 type SubatomID uint8
 
 const (
-	SUBATOM_ID_RESERVED                 SubatomID = iota
-	SUBATOM_ID_SYNC                               = 0x1
-	SUBATOM_ID_BITSTREAM_HEADER                   = 0x2
-	SUBATOM_ID_ENCODER_CONTENT_INFO               = 0x3
-	SUBATOM_ID_MEDIA_SEGMENT_INFO                 = 0x4
-	SUBATOM_ID_BLOCK_HEADER                       = 0x5
-	SUBATOM_ID_PACKET                             = 0x6
-	SUBATOM_ID_CHUNKED_SUBATOM                    = 0x7
-	SUBATOM_ID_BLOCK_GROUP_DIRECTORY              = 0x8
-	SUBATOM_ID_PACKET_HEADER_ONLY                 = 0x9
-	SUBATOM_ID_PACKET_GROUP                       = 0x10
-	SUBATOM_ID_MULTI_BLOCK_PACKET_GROUP           = 0x11
+	SubatomIdReserved              SubatomID = iota
+	SubatomIdSync                            = 0x1
+	SubatomIdBitstreamHeader                 = 0x2
+	SubatomIdEncoderContentInfo              = 0x3
+	SubatomIdMediaSegmentInfo                = 0x4
+	SubatomIdBlockHeader                     = 0x5
+	SubatomIdPacket                          = 0x6
+	SubatomIdChunkedSubatom                  = 0x7
+	SubatomIdBlockGroupDirectory             = 0x8
+	SubatomIdPacketHeaderOnly                = 0x9
+	SubatomIdPacketGroup                     = 0x10
+	SubatomIdMultiBlockPacketGroup           = 0x11
 )
 
 func (sID SubatomID) String() string {
 	switch sID {
-	case SUBATOM_ID_RESERVED:
+	case SubatomIdReserved:
 		return "reserved"
-	case SUBATOM_ID_SYNC:
+	case SubatomIdSync:
 		return "sync"
-	case SUBATOM_ID_BITSTREAM_HEADER:
+	case SubatomIdBitstreamHeader:
 		return "bitstream_header"
-	case SUBATOM_ID_ENCODER_CONTENT_INFO:
+	case SubatomIdEncoderContentInfo:
 		return "encoder_content_info"
-	case SUBATOM_ID_MEDIA_SEGMENT_INFO:
+	case SubatomIdMediaSegmentInfo:
 		return "media_segment_info"
-	case SUBATOM_ID_BLOCK_HEADER:
+	case SubatomIdBlockHeader:
 		return "block_header"
-	case SUBATOM_ID_PACKET:
+	case SubatomIdPacket:
 		return "packet"
-	case SUBATOM_ID_CHUNKED_SUBATOM:
+	case SubatomIdChunkedSubatom:
 		return "chunked_subatom"
-	case SUBATOM_ID_BLOCK_GROUP_DIRECTORY:
+	case SubatomIdBlockGroupDirectory:
 		return "block_group_directory"
-	case SUBATOM_ID_PACKET_HEADER_ONLY:
+	case SubatomIdPacketHeaderOnly:
 		return "packet_header_only"
-	case SUBATOM_ID_PACKET_GROUP:
+	case SubatomIdPacketGroup:
 		return "packet_group"
-	case SUBATOM_ID_MULTI_BLOCK_PACKET_GROUP:
+	case SubatomIdMultiBlockPacketGroup:
 		return "multi_block_packet_group"
 	}
 	return "unknown"
@@ -73,30 +73,30 @@ func (sID SubatomID) String() string {
 func SubatomIDFromUint32(val uint32) (SubatomID, error) {
 	switch val {
 	case 0x00:
-		return SUBATOM_ID_RESERVED, nil
+		return SubatomIdReserved, nil
 	case 0x1:
-		return SUBATOM_ID_SYNC, nil
+		return SubatomIdSync, nil
 	case 0x2:
-		return SUBATOM_ID_BITSTREAM_HEADER, nil
+		return SubatomIdBitstreamHeader, nil
 	case 0x3:
-		return SUBATOM_ID_ENCODER_CONTENT_INFO, nil
+		return SubatomIdEncoderContentInfo, nil
 	case 0x4:
-		return SUBATOM_ID_MEDIA_SEGMENT_INFO, nil
+		return SubatomIdMediaSegmentInfo, nil
 	case 0x5:
-		return SUBATOM_ID_BLOCK_HEADER, nil
+		return SubatomIdBlockHeader, nil
 	case 0x6:
-		return SUBATOM_ID_PACKET, nil
+		return SubatomIdPacket, nil
 	case 0x7:
-		return SUBATOM_ID_CHUNKED_SUBATOM, nil
+		return SubatomIdChunkedSubatom, nil
 	case 0x8:
-		return SUBATOM_ID_BLOCK_GROUP_DIRECTORY, nil
+		return SubatomIdBlockGroupDirectory, nil
 	case 0x9:
-		return SUBATOM_ID_PACKET_HEADER_ONLY, nil
+		return SubatomIdPacketHeaderOnly, nil
 	case 0x10:
-		return SUBATOM_ID_PACKET_GROUP, nil
+		return SubatomIdPacketGroup, nil
 	case 0x11:
-		return SUBATOM_ID_MULTI_BLOCK_PACKET_GROUP, nil
+		return SubatomIdMultiBlockPacketGroup, nil
 	}
 
-	return SUBATOM_ID_RESERVED, fmt.Errorf("invalid value: %v", val)
+	return SubatomIdReserved, fmt.Errorf("invalid value: %v", val)
 }

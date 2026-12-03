@@ -25,7 +25,7 @@ type Sync struct {
 
 func NewSyncFromEncoderConfig(encoderConfig *ETSIConfig) *Sync {
 	return &Sync{
-		SubatomID:     SUBATOM_ID_SYNC,
+		SubatomID:     SubatomIdSync,
 		encoderConfig: encoderConfig,
 	}
 }

@@ -25,13 +25,42 @@ import (
 	"strings"
 )
 
+type ConfigErrorType int
+
+const (
+	ConfigErrorMissingRequired ConfigErrorType = iota
+	ConfigErrorSpecUnsupported
+	ConfigErrorEncoderUnsupported
+)
+
+func (e ConfigErrorType) String() string {
+	switch e {
+	case ConfigErrorMissingRequired:
+		return "required parameter is missing"
+
+	case ConfigErrorSpecUnsupported:
+		return "unsupported as per the technical specification"
+
+	case ConfigErrorEncoderUnsupported:
+		return "unsupported in the current encoder implementation"
+	}
+	return "unknown"
+}
+
 type ETSIConfigError struct {
-	arg     string
-	message string
+	Arg       string
+	ErrorType ConfigErrorType
+	Message   string
 }
 
 func (e ETSIConfigError) Error() string {
-	return fmt.Sprintf("ETSI encoder config parsing error for field %s: %s", e.arg, e.message)
+	if e.Message == "" {
+		return fmt.Sprintf("ETSI encoder config parsing error for field %s: %s",
+			e.Arg, e.ErrorType.String())
+	}
+
+	return fmt.Sprintf("ETSI encoder config parsing error for field %s: %s (%s)",
+		e.Arg, e.ErrorType.String(), e.Message)
 }
 
 // Set is a minimal implementation of a set of unique generic elements.
@@ -138,17 +167,18 @@ func NewValidatedETSIConfig(r io.Reader) (*ETSIConfig, error) {
 		return nil, err
 	}
 
-	// check for unsupported/incorrect fields
+	// check for missing/unsupported/incorrect fields
 	if etsiConfig.BitstreamVersion == nil {
 		return nil, ETSIConfigError{
-			arg:     "bitstreamVersion",
-			message: "Bitstream Version was required but not set",
+			Arg:       "bitstreamVersion",
+			ErrorType: ConfigErrorMissingRequired,
 		}
 	}
 	if *etsiConfig.BitstreamVersion != 0 {
 		return nil, ETSIConfigError{
-			arg:     "bitstreamVersion",
-			message: fmt.Sprintf("value (%d) must be zero", *etsiConfig.BitstreamVersion),
+			Arg:       "bitstreamVersion",
+			ErrorType: ConfigErrorSpecUnsupported,
+			Message:   fmt.Sprintf("value must be zero, parsed %d", *etsiConfig.BitstreamVersion),
 		}
 	}
 
@@ -159,8 +189,9 @@ func NewValidatedETSIConfig(r io.Reader) (*ETSIConfig, error) {
 		contentSourceTypeSet := NewSet[string]([]string{"000b", "001b", "011b"})
 		if !contentSourceTypeSet.Contains(*etsiConfig.ContentSourceType) {
 			return nil, ETSIConfigError{
-				arg: "contentSourceType",
-				message: fmt.Sprintf("unsupported value (%s), must be one of [%s]",
+				Arg:       "contentSourceType",
+				ErrorType: ConfigErrorEncoderUnsupported,
+				Message: fmt.Sprintf("unsupported value (%s), must be one of [%s]",
 					*etsiConfig.ContentSourceType, strings.Join([]string{"000b", "001b", "011b"}, ", ")),
 			}
 		}
@@ -168,27 +199,29 @@ func NewValidatedETSIConfig(r io.Reader) (*ETSIConfig, error) {
 
 	if etsiConfig.CodeType == nil {
 		return nil, ETSIConfigError{
-			arg:     "codeType",
-			message: "Code Type was required but not set",
+			Arg:       "codeType",
+			ErrorType: ConfigErrorMissingRequired,
 		}
 	}
 	if *etsiConfig.CodeType != 0 {
 		return nil, ETSIConfigError{
-			arg:     "codeType",
-			message: fmt.Sprintf("value (%d) must be zero", *etsiConfig.CodeType),
+			Arg:       "codeType",
+			ErrorType: ConfigErrorSpecUnsupported,
+			Message:   fmt.Sprintf("value must be zero, parsed %d", *etsiConfig.CodeType),
 		}
 	}
 
 	if etsiConfig.Profile == nil {
 		return nil, ETSIConfigError{
-			arg:     "profile",
-			message: "Profile was required but not set",
+			Arg:       "profile",
+			ErrorType: ConfigErrorMissingRequired,
 		}
 	}
 	if *etsiConfig.Profile != "org.etsi.cmmf.a" {
 		return nil, ETSIConfigError{
-			arg:     "profile",
-			message: fmt.Sprintf("value (%s) must be 'org.etsi.cmmf.a'", *etsiConfig.Profile),
+			Arg:       "profile",
+			ErrorType: ConfigErrorEncoderUnsupported,
+			Message:   fmt.Sprintf("value must be 'org.etsi.cmmf.a', parsed '%s'", *etsiConfig.Profile),
 		}
 	}
 
@@ -197,8 +230,9 @@ func NewValidatedETSIConfig(r io.Reader) (*ETSIConfig, error) {
 			blkSzToBlkNumSymsMap.BlockSizeMax == nil ||
 			blkSzToBlkNumSymsMap.BlockNumSymbols == nil {
 			return nil, ETSIConfigError{
-				arg:     "blockSizeToBlockNumSymbolsMaps",
-				message: fmt.Sprintf("missing one or more default fields in blockSizeToBlockNumSymbolsMap[%d]", i),
+				Arg:       "blockSizeToBlockNumSymbolsMaps",
+				ErrorType: ConfigErrorMissingRequired,
+				Message:   fmt.Sprintf("missing one or more default fields in blockSizeToBlockNumSymbolsMap[%d]", i),
 			}
 		}
 	}
@@ -207,8 +241,9 @@ func NewValidatedETSIConfig(r io.Reader) (*ETSIConfig, error) {
 		if symArrMap.VariantID == nil || *symArrMap.VariantID == "" ||
 			len(symArrMap.SymbolOrder) == 0 || symArrMap.SymbolOrder == nil {
 			return nil, ETSIConfigError{
-				arg:     "symbolOrder",
-				message: fmt.Sprintf("missing one or more default fields in symbolArrMap[%d]", i),
+				Arg:       "symbolOrder",
+				ErrorType: ConfigErrorMissingRequired,
+				Message:   fmt.Sprintf("missing one or more default fields in symbolArrMap[%d]", i),
 			}
 		}
 	}
@@ -216,8 +251,9 @@ func NewValidatedETSIConfig(r io.Reader) (*ETSIConfig, error) {
 	if etsiConfig.SymbolsPresentTarget != nil {
 		if *etsiConfig.SymbolsPresentTarget < 0 || *etsiConfig.SymbolsPresentTarget > 100 {
 			return nil, ETSIConfigError{
-				arg: "symbolsPresentTarget",
-				message: fmt.Sprintf("value (%d) must be between 0 and 100",
+				Arg:       "symbolsPresentTarget",
+				ErrorType: ConfigErrorSpecUnsupported,
+				Message: fmt.Sprintf("value must be between 0 and 100, parsed %d",
 					*etsiConfig.SymbolsPresentTarget),
 			}
 		}
@@ -233,8 +269,9 @@ func NewValidatedETSIConfig(r io.Reader) (*ETSIConfig, error) {
 		etsiConfig.XCDInfo.BlockFieldSizeExponent = &defaultBlockFieldSizeExponent
 	} else if *etsiConfig.XCDInfo.BlockFieldSizeExponent != 1 {
 		return nil, ETSIConfigError{
-			arg:     "blockFieldSizeExponent",
-			message: fmt.Sprintf("value (%d): must be 1", *etsiConfig.XCDInfo.BlockFieldSizeExponent),
+			Arg:       "blockFieldSizeExponent",
+			ErrorType: ConfigErrorEncoderUnsupported,
+			Message:   fmt.Sprintf("value must be 1, parsed %d", *etsiConfig.XCDInfo.BlockFieldSizeExponent),
 		}
 	}
 
@@ -247,8 +284,9 @@ func NewValidatedETSIConfig(r io.Reader) (*ETSIConfig, error) {
 
 		if !coeffTypeSet.Contains(*etsiConfig.XCDInfo.CoefficientType) {
 			return nil, ETSIConfigError{
-				arg: "coefficientType",
-				message: fmt.Sprintf("unsupported value (%s), must be one of [%s]",
+				Arg:       "coefficientType",
+				ErrorType: ConfigErrorSpecUnsupported,
+				Message: fmt.Sprintf("unsupported value (%s), must be one of [%s]",
 					*etsiConfig.XCDInfo.CoefficientType,
 					strings.Join(supportedCoeffTypes, ", ")),
 			}
@@ -262,18 +300,20 @@ func NewValidatedETSIConfig(r io.Reader) (*ETSIConfig, error) {
 
 	for i, prngParam := range etsiConfig.XCDInfo.CoefficientInfo.PRNGParams {
 		if prngParam.VariantID == nil ||
-			(prngParam.BlockPRNGSeed == nil && (prngParam.PacketPRNGSeeds == nil || len(prngParam.PacketPRNGSeeds) == 0)) {
+			(prngParam.BlockPRNGSeed == nil && len(prngParam.PacketPRNGSeeds) == 0) {
 			return nil, ETSIConfigError{
-				arg:     "prngParameters",
-				message: fmt.Sprintf("missing one or more default fields in prngParameters[%d]", i),
+				Arg:       "prngParameters",
+				ErrorType: ConfigErrorMissingRequired,
+				Message:   fmt.Sprintf("missing one or more default fields in prngParameters[%d]", i),
 			}
 		}
 
 		if prngParam.PRNGDensityPercentage < 0.0 ||
 			prngParam.PRNGDensityPercentage > 1.0 {
 			return nil, ETSIConfigError{
-				arg: "coefficientInfo.PRNGParams.PRNGDensityPercentage",
-				message: fmt.Sprintf("invalid value (%v) at coefficientInformation.prngParameters[%d], must be between 0.0 and 1.0",
+				Arg:       "coefficientInfo.PRNGParams.PRNGDensityPercentage",
+				ErrorType: ConfigErrorSpecUnsupported,
+				Message: fmt.Sprintf("invalid value (%v) at coefficientInformation.prngParameters[%d], must be between 0.0 and 1.0",
 					prngParam.PRNGDensityPercentage, i),
 			}
 		}
@@ -284,28 +324,39 @@ func NewValidatedETSIConfig(r io.Reader) (*ETSIConfig, error) {
 			coeffVecMap.FieldSizeExp == nil || coeffVecMap.CoefficientVectors == nil ||
 			len(coeffVecMap.CoefficientVectors) == 0 {
 			return nil, ETSIConfigError{
-				arg:     "coefficientVectors",
-				message: fmt.Sprintf("missing one or more default fields in coefficientVectorMaps[%d]", i),
+				Arg:       "coefficientVectors",
+				ErrorType: ConfigErrorMissingRequired,
+				Message:   fmt.Sprintf("missing one or more default fields in coefficientVectorMaps[%d]", i),
 			}
 		}
 
 		if *coeffVecMap.NumSymbols != len(coeffVecMap.CoefficientVectors) {
 			return nil, ETSIConfigError{
-				arg: "coefficientVectors",
-				message: fmt.Sprintf("numSymbols (%d) must match the length of the coefficientVectors (%d)",
+				Arg:       "coefficientVectors",
+				ErrorType: ConfigErrorSpecUnsupported,
+				Message: fmt.Sprintf("numSymbols (%d) must match the length of the coefficientVectors (%d)",
 					*coeffVecMap.NumSymbols, len(coeffVecMap.CoefficientVectors)),
 			}
 		}
 	}
 
-	supportedFieldSizeExpValues := []int{1, 2, 4, 8, 16}
-	fieldSizeExpSet := NewSet[int](supportedFieldSizeExpValues)
+	specSupportedFieldSizeExpValues := NewSet([]int{1, 2, 4, 8, 16})
+	implementationSupportedFieldSizeExpValues := NewSet([]int{1})
 	for _, coefficientVectorMap := range etsiConfig.XCDInfo.CoefficientInfo.CoefficientVectorMaps {
-		if !fieldSizeExpSet.Contains(*coefficientVectorMap.FieldSizeExp) {
+		if !specSupportedFieldSizeExpValues.Contains(*coefficientVectorMap.FieldSizeExp) {
 			return nil, ETSIConfigError{
-				arg: "fieldSizeExp",
-				message: fmt.Sprintf("invalid value (%d), must be one of %v",
-					*coefficientVectorMap.FieldSizeExp, supportedFieldSizeExpValues),
+				Arg:       "fieldSizeExp",
+				ErrorType: ConfigErrorSpecUnsupported,
+				Message: fmt.Sprintf("invalid value (%d), must be one of %v",
+					*coefficientVectorMap.FieldSizeExp, specSupportedFieldSizeExpValues),
+			}
+		}
+		if !implementationSupportedFieldSizeExpValues.Contains(*coefficientVectorMap.FieldSizeExp) {
+			return nil, ETSIConfigError{
+				Arg:       "fieldSizeExp",
+				ErrorType: ConfigErrorEncoderUnsupported,
+				Message: fmt.Sprintf("invalid value (%d), must be one of %v",
+					*coefficientVectorMap.FieldSizeExp, implementationSupportedFieldSizeExpValues),
 			}
 		}
 	}
@@ -316,8 +367,9 @@ func NewValidatedETSIConfig(r io.Reader) (*ETSIConfig, error) {
 		blockEncryptionModeSet := NewSet[string](supportedBlockEncryptionModes)
 		if !blockEncryptionModeSet.Contains(etsiConfig.XCDInfo.EncryptionParams.BlockEncryptionMode) {
 			return nil, ETSIConfigError{
-				arg: "encryptionMode",
-				message: fmt.Sprintf("unsupported encryption param value (%s), must be one of [%s]",
+				Arg:       "encryptionMode",
+				ErrorType: ConfigErrorSpecUnsupported,
+				Message: fmt.Sprintf("unsupported encryption param value (%s), must be one of [%s]",
 					etsiConfig.XCDInfo.EncryptionParams.BlockEncryptionMode,
 					strings.Join(supportedBlockEncryptionModes, ", "),
 				),
@@ -339,8 +391,9 @@ func NewValidatedETSIConfig(r io.Reader) (*ETSIConfig, error) {
 			blockIntegrityHashTypeSet := NewSet[string](supportedBlockIntegrityHashTypes)
 			if !blockIntegrityHashTypeSet.Contains(*etsiConfig.BlockIntegrity.HashType) {
 				return nil, ETSIConfigError{
-					arg: "HashType",
-					message: fmt.Sprintf("unsupported block integrity value (%s), must be one of [%s]",
+					Arg:       "HashType",
+					ErrorType: ConfigErrorSpecUnsupported,
+					Message: fmt.Sprintf("unsupported block integrity value (%s), must be one of [%s]",
 						*etsiConfig.BlockIntegrity.HashType,
 						strings.Join(supportedBlockIntegrityHashTypes, ", ")),
 				}
@@ -355,8 +408,9 @@ func NewValidatedETSIConfig(r io.Reader) (*ETSIConfig, error) {
 			blockIntegrityHashAlgoSet := NewSet[string](supportedBlockIntegrityHashAlgos)
 			if !blockIntegrityHashAlgoSet.Contains(*etsiConfig.BlockIntegrity.HashAlgorithm) {
 				return nil, ETSIConfigError{
-					arg: "HashAlgorithm",
-					message: fmt.Sprintf("unsupported block integrity value (%s), must be one of [%s]",
+					Arg:       "HashAlgorithm",
+					ErrorType: ConfigErrorSpecUnsupported,
+					Message: fmt.Sprintf("unsupported block integrity value (%s), must be one of [%s]",
 						*etsiConfig.BlockIntegrity.HashAlgorithm,
 						strings.Join(supportedBlockIntegrityHashAlgos, ", ")),
 				}
@@ -373,8 +427,9 @@ func NewValidatedETSIConfig(r io.Reader) (*ETSIConfig, error) {
 			packetIntegrityHashAlgoSet := NewSet[string](supportedPacketIntegrityHashAlgos)
 			if !packetIntegrityHashAlgoSet.Contains(*etsiConfig.PacketIntegrity.HashAlgorithm) {
 				return nil, ETSIConfigError{
-					arg: "HashAlgorithm",
-					message: fmt.Sprintf("unsupported packet integrity value (%s), must be one of [%s]",
+					Arg:       "HashAlgorithm",
+					ErrorType: ConfigErrorSpecUnsupported,
+					Message: fmt.Sprintf("unsupported packet integrity value (%s), must be one of [%s]",
 						*etsiConfig.PacketIntegrity.HashAlgorithm,
 						strings.Join(supportedPacketIntegrityHashAlgos, ", ")),
 				}
@@ -389,8 +444,9 @@ func NewValidatedETSIConfig(r io.Reader) (*ETSIConfig, error) {
 			packetIntegrityHashSizeSet := NewSet[string](supportedPacketIntegrityHashSizeSets)
 			if !packetIntegrityHashSizeSet.Contains(*etsiConfig.PacketIntegrity.HashSize) {
 				return nil, ETSIConfigError{
-					arg: "HashSize",
-					message: fmt.Sprintf("unsupported packet integrity value (%s), must be one of [%s]",
+					Arg:       "HashSize",
+					ErrorType: ConfigErrorSpecUnsupported,
+					Message: fmt.Sprintf("unsupported packet integrity value (%s), must be one of [%s]",
 						*etsiConfig.PacketIntegrity.HashSize,
 						strings.Join(supportedPacketIntegrityHashSizeSets, ", ")),
 				}

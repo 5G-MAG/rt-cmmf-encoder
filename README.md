@@ -96,39 +96,31 @@ List its options:
 ```
 Usage of ./etsi_encoder:
   -enc-config string
-    	path to the encoder config file
-  -enc-output string
-    	path to the encoded output file
+        path to the encoder config file
+  -enc-output-dir string
+        path to the directory into which the encoded files will be written
   -src-content string
-    	path to the source content file
+        path to the source content file
 ```
 
 Encode the bundled example, a plain text file, using the bundled example configuration:
 
 ```bash
+mkdir enc_variants
+
 ./etsi_encoder \
   -enc-config ./cmd/etsi_encoder/example_encoder_config.json \
   -src-content ./cmd/etsi_encoder/gutenberg_aliceinwonderland.txt \
-  -enc-output ./out.dat
-```
-
-The application reads the first 16384 bytes of the source file and writes eight encoded packets, each 2053
-bytes, behind a 56-byte bitstream header, giving a 16480-byte `out.dat`. Encoding is deterministic, so the
-same source and configuration always produce the same bytes:
-
-```bash
-sha256sum ./out.dat
-```
-
-```
-bfea6078c6c7ccb36ffccce464ee62970baaff9a1c47bb05afc3706cb0986f00  ./out.dat
+  -enc-output-dir ./enc_variants
 ```
 
 To run without building a binary first, substitute `go run ./cmd/etsi_encoder` for `./etsi_encoder` in the
 commands above:
 
 ```bash
-go run ./cmd/etsi_encoder -h
+mkdir enc_variants
+
+go run cmd/etsi_encoder/main.go -enc-config ./cmd/etsi_encoder/example_encoder_config.json -src-content ./cmd/etsi_encoder/gutenberg_aliceinwonderland.txt -enc-output-dir ./enc_variants
 ```
 
 ## Development
@@ -157,6 +149,20 @@ go doc -http
 
 This prints the address to open in a browser. The first run downloads the documentation server and can take a
 few minutes before it prints anything.
+
+## Implementation Notes
+
+As of this writing, only `code type 0`, `xCD-1` is supported. Please refer to `Annex A` in the technical specification
+for more details.
+
+In addition, not all the optional features described in the technical spec have been implemented. For now, only
+bitstreams that conform to the `org.etsi.cmmf.a` profile are created (for more, please refer to Annex F.1). As a
+consequence, the following are not currently supported:
+* `coefficient_method`s 1-7: only a value of 0 is currently supported
+* `code_type`s other than 0
+* `block_field_size_exp` > 0
+* encrypted coefficients
+* block or packet integrity fields
 
 ## Contributing
 

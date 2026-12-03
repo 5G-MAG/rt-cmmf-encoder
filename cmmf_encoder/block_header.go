@@ -21,20 +21,20 @@ package cmmf_encoder
 import "encoding/binary"
 
 type BlockHeader struct {
-	SubatomID     SubatomID
-	pCount        uint8
-	blockSize     uint32
-	symbolSize    uint32
-	encoderConfig *ETSIConfig
+	SubatomID       SubatomID
+	blockNumSymbols uint8
+	blockSize       uint32
+	symbolSize      uint32
+	encoderConfig   *ETSIConfig
 }
 
-func NewBlockHeaderFromEncoderConfig(encoderConfig *ETSIConfig, pCount uint8, blockSize, symbolSize uint32) *BlockHeader {
+func NewBlockHeaderFromEncoderConfig(encoderConfig *ETSIConfig, blockNumSymbols uint8, blockSize, symbolSize uint32) *BlockHeader {
 	return &BlockHeader{
-		SubatomID:     SUBATOM_ID_BLOCK_HEADER,
-		pCount:        pCount,
-		blockSize:     blockSize,
-		symbolSize:    symbolSize,
-		encoderConfig: encoderConfig,
+		SubatomID:       SubatomIdBlockHeader,
+		blockNumSymbols: blockNumSymbols,
+		blockSize:       blockSize,
+		symbolSize:      symbolSize,
+		encoderConfig:   encoderConfig,
 	}
 }
 
@@ -58,11 +58,11 @@ func (b *BlockHeader) Serialize() []byte {
 	binary.BigEndian.PutUint32(header[offset:], b.symbolSize)
 	offset += 4
 
-	// Bits 72-73: `bns_bits`. Our current max pcount is 255, so need only 1
-	// byte to store the `block_num_symbols`. Hence, set to 0.
+	// Bits 72-73: `bns_bits`. Our current max block_num_symbols is 255, so
+	// need only 1 byte to store the `block_num_symbols`. Hence, set to 0.
 
 	// Bits 74-81: `block_num_symbols`.
-	copy(header[offset:], writeUnalignedBytes(0x00, 2, []byte{b.pCount}))
+	copy(header[offset:], writeUnalignedBytes(0x00, 2, []byte{b.blockNumSymbols}))
 	offset += 1
 
 	// Bit 82: `b_block_max_symbol_index_present`. Set to 0 for now.

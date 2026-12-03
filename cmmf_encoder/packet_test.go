@@ -27,18 +27,18 @@ import (
 func TestPacket_writePacketHeader(t *testing.T) {
 	tests := []struct {
 		name            string
-		psize           int
-		pcount          byte
+		packetSize      int
+		blockNumSymbols byte
 		symbolSize      uint32
 		want            []byte // The headers written to the start of the packet
 		wantCoeffOffset int
 		wantErr         bool
 	}{
 		{
-			name:       "Normal case, big psize",
-			psize:      1e6,
-			pcount:     maxPcount,
-			symbolSize: 999963,
+			name:            "Normal case, big packetSize",
+			packetSize:      1e6,
+			blockNumSymbols: maxBlockNumSymbols,
+			symbolSize:      999963,
 			want: []byte{
 				0x62, 0x0f, 0x42, 0x3c, // subatom header
 				0x10,                                           // up to coeff_vector (includes first bit)
@@ -50,10 +50,10 @@ func TestPacket_writePacketHeader(t *testing.T) {
 			wantCoeffOffset: 40,
 		},
 		{
-			name:       "Max pcount",
-			psize:      1500,
-			pcount:     maxPcount,
-			symbolSize: 1464,
+			name:            "Max blockNumSymbols",
+			packetSize:      1500,
+			blockNumSymbols: maxBlockNumSymbols,
+			symbolSize:      1464,
 			want: []byte{
 				0x61, 0x05, 0xd9, // subatom header
 				0x10,                                           // up to coeff_vector (includes first bit)
@@ -65,10 +65,10 @@ func TestPacket_writePacketHeader(t *testing.T) {
 			wantCoeffOffset: 32,
 		},
 		{
-			name:       "Smallest possible psize for headers (does not check valid pcount/payload size)",
-			psize:      2 + 1,
-			pcount:     0,
-			symbolSize: 0,
+			name:            "Smallest possible packetSize for headers (does not check valid blockNumSymbols/payload size)",
+			packetSize:      2 + 1,
+			blockNumSymbols: 0,
+			symbolSize:      0,
 			want: []byte{
 				0x60, 0x01, // subatom header
 				0x10, // whole packet header (since len(coeff_vector) == 0)
@@ -76,10 +76,10 @@ func TestPacket_writePacketHeader(t *testing.T) {
 			wantCoeffOffset: 24,
 		},
 		{
-			name:       "Valid pcount, smallest possible psize for headers",
-			psize:      2 + 14,
-			pcount:     100,
-			symbolSize: 0,
+			name:            "Valid blockNumSymbols, smallest possible packetSize for headers",
+			packetSize:      2 + 14,
+			blockNumSymbols: 100,
+			symbolSize:      0,
 			want: []byte{
 				0x60, 0x0e, // subatom header
 				0x10,                                           // up to coeff_vector (includes first bit)
@@ -89,10 +89,10 @@ func TestPacket_writePacketHeader(t *testing.T) {
 			wantCoeffOffset: 24,
 		},
 		{
-			name:       "No byte align required",
-			psize:      2 + 4,
-			pcount:     17,
-			symbolSize: 0,
+			name:            "No byte align required",
+			packetSize:      2 + 4,
+			blockNumSymbols: 17,
+			symbolSize:      0,
 			want: []byte{
 				0x60, 0x04, // subatom header
 				0x10,             // up to coeff_vector (includes first bit)
@@ -101,18 +101,18 @@ func TestPacket_writePacketHeader(t *testing.T) {
 			wantCoeffOffset: 24,
 		},
 		{
-			name:       "Packet too small for headers",
-			psize:      2 + 12,
-			pcount:     100,
-			symbolSize: 0,
-			wantErr:    true,
+			name:            "Packet too small for headers",
+			packetSize:      2 + 12,
+			blockNumSymbols: 100,
+			symbolSize:      0,
+			wantErr:         true,
 		},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			pkt := NewPacketFromEncoderConfig(tt.psize, nil)
+			pkt := NewPacketFromEncoderConfig(tt.packetSize, nil)
 
-			written, gotCoeffOffset, err := pkt.writePacketHeader(tt.pcount, tt.symbolSize)
+			written, gotCoeffOffset, err := pkt.writePacketHeader(tt.blockNumSymbols, tt.symbolSize)
 
 			actualBytes := pkt.Serialize() // []byte
 
@@ -151,7 +151,7 @@ func TestPacket_writePacketHeader(t *testing.T) {
 				)
 			}
 
-			if !reflect.DeepEqual(actualBytes[written:], make([]byte, tt.psize-written)) {
+			if !reflect.DeepEqual(actualBytes[written:], make([]byte, tt.packetSize-written)) {
 				t.Error("packet.writePacketHeader() body was modified")
 			}
 		})
@@ -365,7 +365,7 @@ func TestPacket_AddSourceSymbol(t *testing.T) {
 
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			err := tt.pkt.AddSourceSymbol(tt.offsets.codedSymbol, tt.offsets.coeffVec, tt.symbolIdx, tt.symbol)
+			err := tt.pkt.addSourceSymbol(tt.offsets.codedSymbol, tt.offsets.coeffVec, tt.symbolIdx, tt.symbol)
 
 			if (err != nil) != tt.wantErr {
 				t.Errorf("packet.AddSourceSymbol() error = %v, wantErr %t", err, tt.wantErr)
@@ -483,7 +483,7 @@ func Test_addCoeffToVector(t *testing.T) {
 					0xAA, 0xAA, 0xAA, 0xAA, 0xAA, 0xAA, 0xAA, 0xAA,
 				}},
 			coeffVecStart: 5,
-			symbolIdx:     maxPcount - 1,
+			symbolIdx:     maxBlockNumSymbols - 1,
 			want: &Packet{
 				Data: []byte{
 					0xAA, 0xAA, 0xAA, 0xAA, 0xAA, 0xAA, 0xAA, 0xAA,
@@ -525,7 +525,7 @@ func Test_addCoeffToVector(t *testing.T) {
 					0xAA, 0xAA, 0xAA, 0xAA, 0xAA, 0xAA, 0xAA, 0xAA,
 					0xAA, 0xAA, 0xAA, 0xAA, 0xAA, 0xAA, 0xAA, 0xAA,
 				}},
-			symbolIdx: maxPcount,
+			symbolIdx: maxBlockNumSymbols,
 			wantErr:   true,
 			want: &Packet{ // unchanged
 				Data: []byte{0xAA, 0xAA, 0xAA, 0xAA, 0xAA, 0xAA, 0xAA, 0xAA,
@@ -562,10 +562,10 @@ func Test_addCoeffToVector(t *testing.T) {
 
 func Test_calculatePacketHeaderSize(t *testing.T) {
 	tests := []struct {
-		name       string
-		pcount     byte
-		symbolSize uint32
-		want       int
+		name            string
+		blockNumSymbols byte
+		symbolSize      uint32
+		want            int
 	}{
 		{"Medium-sized symbols", 88, 60e3, 3 + 12},
 		{"Big symbols", 167, 500e3, 4 + 22},
@@ -573,13 +573,13 @@ func Test_calculatePacketHeaderSize(t *testing.T) {
 		{"Zero everything", 0, 0, 2 + 1},
 
 		// Cross-check constants we've defined with this func
-		{"Min everything", minPcount, minSymbolSize, 2 + minPacketHeaderSize},
-		{"Max everything", maxPcount, maxSymbolSize, 4 + maxPacketHeaderSize},
+		{"Min everything", minBlockNumSymbols, minSymbolSize, 2 + minPacketHeaderSize},
+		{"Max everything", maxBlockNumSymbols, maxSymbolSize, 4 + maxPacketHeaderSize},
 	}
 
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			if got := calculatePacketHeaderSize(tt.pcount, tt.symbolSize); got != tt.want {
+			if got := calculatePacketHeaderSize(tt.blockNumSymbols, tt.symbolSize); got != tt.want {
 				t.Errorf("calculatePacketHeaderSize() = %d, want %d", got, tt.want)
 			}
 		})
@@ -588,43 +588,43 @@ func Test_calculatePacketHeaderSize(t *testing.T) {
 
 func Test_calculateCoeffVectorSize(t *testing.T) {
 	tests := []struct {
-		name   string
-		pcount byte
-		want   int
+		name            string
+		blockNumSymbols byte
+		want            int
 	}{
 		{"all fit in 1 byte", 8, 8},
 		{"spill over into 2 (take ceil)", 9, 9},
-		{"zero pcount", 0, 0},
+		{"zero blockNumSymbols", 0, 0},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			if got := calculateCoeffVectorSize(tt.pcount); got != tt.want {
+			if got := calculateCoeffVectorSize(tt.blockNumSymbols); got != tt.want {
 				t.Errorf("calculateCoeffVectorSize() = %v, want %v", got, tt.want)
 			}
 		})
 	}
 }
 
-func Test_calculatePsize(t *testing.T) {
+func Test_calculatePacketSize(t *testing.T) {
 	tests := []struct {
-		name       string
-		pcount     byte
-		symbolSize uint32
-		want       int
-		wantErr    bool
+		name            string
+		blockNumSymbols byte
+		symbolSize      uint32
+		want            int
+		wantErr         bool
 	}{
 		{"Medium-sized symbols", 88, 60e3, 3 + 12 + 60e3, false},
 		{"Big symbols", 167, 500e3, 4 + 22 + 500e3, false},
 		{"Massive symbols", 255, maxSymbolSize, 4 + 33 + maxSymbolSize, false},
 		{"Zero everything", 0, 0, 0, true},
-		{"Psize would be too large", 255, math.MaxUint32, 0, true},
+		{"PacketSize would be too large", 255, math.MaxUint32, 0, true},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			got, err := calculatePsize(tt.pcount, tt.symbolSize)
+			got, err := calculatePacketSize(tt.blockNumSymbols, tt.symbolSize)
 
 			if (err != nil) != tt.wantErr {
-				t.Errorf("calculatePsize() wantErr %t, got error: %v", tt.wantErr, err)
+				t.Errorf("calculatePacketSize() wantErr %t, got error: %v", tt.wantErr, err)
 			}
 
 			// don't check reported value on errors
@@ -633,7 +633,7 @@ func Test_calculatePsize(t *testing.T) {
 			}
 
 			if got != tt.want {
-				t.Errorf("calculatePsize() = %v, want %v", got, tt.want)
+				t.Errorf("calculatePacketSize() = %v, want %v", got, tt.want)
 			}
 		})
 	}
@@ -641,30 +641,30 @@ func Test_calculatePsize(t *testing.T) {
 
 func Test_calculateSymbolSize(t *testing.T) {
 	tests := []struct {
-		name      string
-		pcount    byte
-		blockSize uint32
-		want      uint32
-		wantErr   bool
+		name            string
+		blockNumSymbols byte
+		blockSize       uint32
+		want            uint32
+		wantErr         bool
 	}{
 		{"Divisible", 10, 1000, 100, false},
 		{"Not divisible: take ceil", 10, 1001, 101, false},
 		{"Audio segment-ish", 88, 60e3, 682, false},
 		{"720p segment-ish", 167, 500e3, 2995, false},
 		{"4K segment-ish", 255, 17e6, 66667, false},
-		{"pcount == blockSize", 60, 60, 1, false},
-		{"Minimum all", minPcount, minBlockSize, 1, false},
-		{"Maximum all", maxPcount, maxBlockSize, 4210715, false},
+		{"blockNumSymbols == blockSize", 60, 60, 1, false},
+		{"Minimum all", minBlockNumSymbols, minBlockSize, 1, false},
+		{"Maximum all", maxBlockNumSymbols, maxBlockSize, 4210715, false},
 
-		{"pcount > blockSize", 10, 9, 0, true},
+		{"blockNumSymbols > blockSize", 10, 9, 0, true},
 		{"blockSize == 0", 10, 0, 0, true},
-		{"pcount == 0", 0, 1000, 0, true},
-		{"blockSize too large for given pcount", 1, maxSymbolSize + 1, 0, true},
+		{"blockNumSymbols == 0", 0, 1000, 0, true},
+		{"blockSize too large for given blockNumSymbols", 1, maxSymbolSize + 1, 0, true},
 	}
 
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			got, err := calculateSymbolSize(tt.pcount, tt.blockSize)
+			got, err := calculateSymbolSize(tt.blockNumSymbols, tt.blockSize)
 			if (err != nil) != tt.wantErr {
 				t.Errorf("calculateSymbolSize() wantErr %t, got %v", tt.wantErr, err)
 			}

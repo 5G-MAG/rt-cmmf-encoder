@@ -30,9 +30,9 @@ type Packet struct {
 	encoderConfig *ETSIConfig
 }
 
-func NewPacketFromEncoderConfig(psize int, encoderConfig *ETSIConfig) *Packet {
+func NewPacketFromEncoderConfig(packetSize int, encoderConfig *ETSIConfig) *Packet {
 	return &Packet{
-		Data:          make([]byte, psize),
+		Data:          make([]byte, packetSize),
 		encoderConfig: encoderConfig,
 	}
 }
@@ -49,8 +49,8 @@ func NewPacketFromEncoderConfig(psize int, encoderConfig *ETSIConfig) *Packet {
 // too small to support both sets of headers.
 //
 // This function currently only implements a subset of the ETSI CMMF profile.
-func (pkt *Packet) writePacketHeader(pcount byte, symbolSize uint32) (int, int, error) {
-	coeffVectorSizeBits := calculateCoeffVectorSize(pcount)
+func (pkt *Packet) writePacketHeader(blockNumSymbols byte, symbolSize uint32) (int, int, error) {
+	coeffVectorSizeBits := calculateCoeffVectorSize(blockNumSymbols)
 	packetHeaderSize := ceilDivision(8+coeffVectorSizeBits, 8)
 
 	if tmpAtomSize := packetHeaderSize + int(symbolSize); tmpAtomSize > maxSubatomSize {
@@ -63,7 +63,7 @@ func (pkt *Packet) writePacketHeader(pcount byte, symbolSize uint32) (int, int, 
 		return 0, 0, fmt.Errorf("packet is too small to fit full headers (%d bytes)", lenPkt)
 	}
 
-	offset := writeSubatomHeader(pkt.Data, SUBATOM_ID_PACKET, packetAtomSize)
+	offset := writeSubatomHeader(pkt.Data, SubatomIdPacket, packetAtomSize)
 
 	// For now, we will only set the coeff_vector part of the packet_mask.
 	// All other settings in the packet_header will be 0.
@@ -86,15 +86,11 @@ func (pkt *Packet) writePacketHeader(pcount byte, symbolSize uint32) (int, int, 
 // `coeffVecStartBit` is the **bit** offset (from the start of the packet) at
 // which the packet_header's coefficient_vector begins.
 //
-// If `data` has more bytes than `pkt`'s coded_symbol we will only add the first
-// `len(pkt)` bytes. If it has equal or fewer bytes the whole symbol will be
-// added.
-//
 // Each symbol can only be added once. If the given `symbolIdx` is already
 // present we will error.
 //
 // This function currently only implements a subset of the ETSI CMMF profile.
-func (pkt *Packet) AddSourceSymbol(codedSymbolStartByte, coeffVecStartBit int, symbolIdx byte, data []byte) error {
+func (pkt *Packet) addSourceSymbol(codedSymbolStartByte, coeffVecStartBit int, symbolIdx byte, data []byte) error {
 	if codedSymbolStartByte < 1 || codedSymbolStartByte >= len(pkt.Data) {
 		return fmt.Errorf("no room for coded symbol: starts at byte %d of %d", codedSymbolStartByte, len(pkt.Data))
 	} else if coeffVecEndByte := ceilDivision(coeffVecStartBit+int(symbolIdx+1), 8); coeffVecEndByte > codedSymbolStartByte {
@@ -114,7 +110,7 @@ func (pkt *Packet) AddSourceSymbol(codedSymbolStartByte, coeffVecStartBit int, s
 	return nil
 }
 
-// addCoeffVector will the `symbolIdx`th symbol to the coefficient_vector.
+// addCoeffVector will add the `symbolIdx`th symbol to the coefficient_vector.
 //
 // `coeffVecStartBit` is the bit offset from the start of `pkt` at which the
 // coefficient_vector starts. We will error if the symbol is already present in
@@ -126,8 +122,8 @@ func (pkt *Packet) addCoeffToVector(coeffVecStartBit int, symbolIdx byte) error 
 	if coeffVecStartBit < 0 {
 		return fmt.Errorf("negative coefficient vector start bit: %d", coeffVecStartBit)
 	}
-	if symbolIdx < 0 || symbolIdx >= maxPcount {
-		return fmt.Errorf("symbolIdx %d not in range [0, MaxPcount)", symbolIdx)
+	if symbolIdx >= maxBlockNumSymbols {
+		return fmt.Errorf("symbolIdx %d not in range [0, maxBlockNumSymbols)", symbolIdx)
 	}
 
 	offset := coeffVecStartBit + int(symbolIdx)
@@ -150,16 +146,16 @@ func (pkt *Packet) addCoeffToVector(coeffVecStartBit int, symbolIdx byte) error 
 }
 
 // calculatePacketHeaderSize calculates the length of the non-coded_symbol
-// portion of a cmmf packet for a given `pcount` and source `symbolSize`.
+// portion of a cmmf packet for a given `blockNumSymbols` and source `symbolSize`.
 //
 // This value will include the subatom header as well as the packet_header.
-// We do not check that `pcount` and `symbolSize` have valid values. If they
+// We do not check that `blockNumSymbols` and `symbolSize` have valid values. If they
 // aren't valid, this function may return nonsense.
 //
 // This function currently only implements a subset of the ETSI CMMF profile.
-func calculatePacketHeaderSize(pcount byte, symbolSize uint32) int {
+func calculatePacketHeaderSize(blockNumSymbols byte, symbolSize uint32) int {
 	// We use 7 bits in packet_header portion plus the coefficient_vector.
-	coeffVectorLen := calculateCoeffVectorSize(pcount)
+	coeffVectorLen := calculateCoeffVectorSize(blockNumSymbols)
 	packetHeaderLen := ceilDivision(8+coeffVectorLen, 8)
 
 	subatomHeaderLen := calculateSubatomHeaderSize(uint32(packetHeaderLen) + symbolSize)
@@ -168,35 +164,35 @@ func calculatePacketHeaderSize(pcount byte, symbolSize uint32) int {
 
 // calculateCoeffVectorSize returns the number of **bits** required to store the
 // coefficient_vector portion of a cmmf packet_header(), given that the block
-// has been split into `pcount` symbols.
+// has been split into `blockNumSymbols` symbols.
 //
 // This function currently only implements a subset of the ETSI CMMF profile.
-func calculateCoeffVectorSize(pcount byte) int {
+func calculateCoeffVectorSize(blockNumSymbols byte) int {
 	// For now, we assume GF2, each coefficient will take 1 bit.
-	return int(pcount)
+	return int(blockNumSymbols)
 }
 
-// calculatePsize returns the number of bytes required for each packet subatom
-// (including subatom headers) given the coded symbol will by `symbolSize`
-// bytes long and we've split the block into `pcount` symbols.
+// calculatePacketSize returns the number of bytes required for each packet subatom
+// (including subatom headers) given the coded symbol will be `symbolSize`
+// bytes long and we've split the block into `blockNumSymbols` symbols.
 //
 // This function currently only implements a subset of the ETSI CMMF profile.
-func calculatePsize(pcount byte, symbolSize uint32) (psize int, err error) {
-	psize = calculatePacketHeaderSize(pcount, symbolSize) + int(symbolSize)
-	err = checkValidPsize(psize, pcount, symbolSize)
-	return psize, err
+func calculatePacketSize(blockNumSymbols byte, symbolSize uint32) (packetSize int, err error) {
+	packetSize = calculatePacketHeaderSize(blockNumSymbols, symbolSize) + int(symbolSize)
+	err = checkValidPacketSize(packetSize, blockNumSymbols, symbolSize)
+	return packetSize, err
 }
 
 // calculateSymbolSize returns the number of bytes in each source symbol given
-// that we want to split a source block of `blockSize` bytes into `pcount`
+// that we want to split a source block of `blockSize` bytes into `blockNumSymbols`
 // symbols.
 //
 // This function currently only implements a subset of the ETSI CMMF profile.
-func calculateSymbolSize(pcount byte, blockSize uint32) (symbolSize uint32, err error) {
-	if uint32(pcount) > blockSize {
-		return 0, fmt.Errorf("pcount %d > blockSize %d", pcount, blockSize)
+func calculateSymbolSize(blockNumSymbols byte, blockSize uint32) (symbolSize uint32, err error) {
+	if uint32(blockNumSymbols) > blockSize {
+		return 0, fmt.Errorf("blockNumSymbols %d > blockSize %d", blockNumSymbols, blockSize)
 	}
-	symbolSizeInt := ceilDivision(int(blockSize), int(pcount))
+	symbolSizeInt := ceilDivision(int(blockSize), int(blockNumSymbols))
 	err = checkValidSymbolSize(symbolSizeInt)
 	symbolSize = uint32(symbolSizeInt)
 	return symbolSize, err

@@ -21,7 +21,6 @@ package cmmf_encoder
 import (
 	"bytes"
 	"encoding/json"
-	"fmt"
 	"reflect"
 	"strings"
 	"testing"
@@ -175,6 +174,7 @@ func Test_NewValidatedETSIConfig(t *testing.T) {
 		updatedFields  map[string]any
 		delFields      []string
 		wantErr        bool
+		wantErrType    ConfigErrorType
 	}{
 		{
 			name:      "Happy case",
@@ -186,6 +186,7 @@ func Test_NewValidatedETSIConfig(t *testing.T) {
 			modifiedFields: true,
 			delFields:      []string{"BlockSizeToBlockNumSymbolsMaps.BlockSizeMin"},
 			wantErr:        true,
+			wantErrType:    ConfigErrorMissingRequired,
 		},
 		{
 			name:           "Missing required fields (blockSizeMax) blockSizeToBlockNumSymbolsMaps",
@@ -193,6 +194,7 @@ func Test_NewValidatedETSIConfig(t *testing.T) {
 			modifiedFields: true,
 			delFields:      []string{"BlockSizeToBlockNumSymbolsMaps.BlockSizeMax"},
 			wantErr:        true,
+			wantErrType:    ConfigErrorMissingRequired,
 		},
 		{
 			name:           "Missing required fields (blockNumSymbols) blockSizeToBlockNumSymbolsMaps",
@@ -200,6 +202,7 @@ func Test_NewValidatedETSIConfig(t *testing.T) {
 			modifiedFields: true,
 			delFields:      []string{"BlockSizeToBlockNumSymbolsMaps.BlockNumSymbols"},
 			wantErr:        true,
+			wantErrType:    ConfigErrorMissingRequired,
 		},
 		{
 			name:           "Invalid field (codeType)",
@@ -208,7 +211,8 @@ func Test_NewValidatedETSIConfig(t *testing.T) {
 			updatedFields: map[string]any{
 				"CodeType": 2,
 			},
-			wantErr: true,
+			wantErr:     true,
+			wantErrType: ConfigErrorSpecUnsupported,
 		},
 		{
 			name:           "Invalid field (symbolsPresentTarget)",
@@ -217,7 +221,8 @@ func Test_NewValidatedETSIConfig(t *testing.T) {
 			updatedFields: map[string]any{
 				"SymbolsPresentTarget": 101,
 			},
-			wantErr: true,
+			wantErr:     true,
+			wantErrType: ConfigErrorSpecUnsupported,
 		},
 		{
 			name:           "Invalid field (XCDInfo.BlockFieldSizeExponent)",
@@ -226,7 +231,8 @@ func Test_NewValidatedETSIConfig(t *testing.T) {
 			updatedFields: map[string]any{
 				"XCDInfo.BlockFieldSizeExponent": 101,
 			},
-			wantErr: true,
+			wantErr:     true,
+			wantErrType: ConfigErrorEncoderUnsupported,
 		},
 		{
 			name:           "Missing required fields (XCDInfo.CoefficientInfo.CoefficientVectorMaps.VariantID)",
@@ -234,6 +240,7 @@ func Test_NewValidatedETSIConfig(t *testing.T) {
 			modifiedFields: true,
 			delFields:      []string{"XCDInfo.CoefficientInfo.CoefficientVectorMaps.VariantID"},
 			wantErr:        true,
+			wantErrType:    ConfigErrorMissingRequired,
 		},
 	}
 
@@ -275,7 +282,6 @@ func Test_NewValidatedETSIConfig(t *testing.T) {
 				}
 
 				jsonBytes, _ = json.Marshal(etsiConfig)
-				fmt.Println(string(jsonBytes))
 			} else {
 				jsonBytes = tt.encConfig
 			}
@@ -284,10 +290,56 @@ func Test_NewValidatedETSIConfig(t *testing.T) {
 
 			if tt.wantErr {
 				assert.NotNil(t, err)
+				assert.Equal(t, tt.wantErrType, err.(ETSIConfigError).ErrorType)
 			} else {
 				assert.Equal(t, err, nil)
 				assert.NotEqual(t, encConfig, nil)
 			}
 		})
 	}
+}
+
+func Test_NewValidatedETSIConfig_RejectsEncoderUnsupportedGFSize(t *testing.T) {
+	testConfig := []byte(`
+{
+    "cmmfConfigurationInformationLocator": "https://www.example.com/cmmf_ci_manifest.mpd",
+    "bitstreamVersion": 0,
+    "contentSourceType": "001b",
+    "codeType": 0,
+    "profile": "org.etsi.cmmf.a",
+	"symbolsPresentTarget": 100,
+    "blockSizeToBlockNumSymbolsMaps": [
+        {
+            "blockSizeMin": 0,
+            "blockSizeMax": 1000000000,
+            "blockNumSymbols": 2
+        }
+    ],
+    "xcdInformation": {
+		"blockFieldSizeExponent": 2,
+        "signalSystematicSymbols": true,
+        "coefficientInformation": {
+            "coefficientVectorMaps": [
+                {
+                    "variantId": "cmmf-a",
+                    "numSymbols": 2,
+                    "fieldSizeExp": 1,
+                    "coefficientVectors": [
+                        "01000000b",
+                        "00000100b"
+					]
+                }
+            ]
+        }
+    }
+}
+`)
+	_, err := NewValidatedETSIConfig(bytes.NewReader(testConfig))
+	assert.NotNil(t, err)
+	assert.Equal(
+		t,
+		ConfigErrorEncoderUnsupported,
+		err.(ETSIConfigError).ErrorType,
+		"Error is not of type 'ConfigErrorEncoderUnsupported'",
+	)
 }

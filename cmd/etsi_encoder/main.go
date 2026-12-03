@@ -19,31 +19,34 @@
 package main
 
 import (
-	"bufio"
 	"bytes"
 	"errors"
 	"flag"
 	"fmt"
-	"io"
 	"log/slog"
 	"os"
+	"path/filepath"
 
 	"github.com/5G-MAG/rt-cmmf-encoder/cmmf_encoder"
 )
 
 // isValidFile checks whether a given file is valid: i.e. exists, and is not a directory
-func isValidFile(filename string) (bool, error) {
+func isValidFile(filename string, expectDir bool) error {
 	fStat, err := os.Stat(filename)
 	if err != nil {
 		if errors.Is(err, os.ErrNotExist) {
-			return false, fmt.Errorf("file %s does not exist", filename)
+			return fmt.Errorf("file %s does not exist", filename)
 		}
-		return false, fmt.Errorf("cannot read file %s: %w", filename, err)
 	}
-	if fStat.IsDir() {
-		return false, fmt.Errorf("%s is a directory", filename)
+
+	if !expectDir && fStat.IsDir() {
+		return fmt.Errorf("%s is a directory, expected a file", filename)
 	}
-	return true, nil
+	if expectDir && !fStat.IsDir() {
+		return fmt.Errorf("%s is not directory, expected a directory", filename)
+	}
+
+	return nil
 }
 
 func main() {
@@ -52,75 +55,74 @@ func main() {
 
 	pathEncoderConfigFile := flag.String("enc-config", "", "path to the encoder config file")
 	pathSourceContentFile := flag.String("src-content", "", "path to the source content file")
-	pathEncodedOutputFile := flag.String("enc-output", "", "path to the encoded output file")
+	pathEncodedOutputDir := flag.String("enc-output-dir", "", "path to the directory into which the encoded files will be written")
 	flag.Parse()
 
-	if *pathEncoderConfigFile == "" || *pathSourceContentFile == "" || *pathEncodedOutputFile == "" {
+	if *pathEncoderConfigFile == "" || *pathSourceContentFile == "" || *pathEncodedOutputDir == "" {
 		flag.Usage()
 		os.Exit(1)
 	}
 
-	// in this example we shall encode 16384 bytes of source content into 8 packets
-	srcContentFileIsValid, err := isValidFile(*pathSourceContentFile)
-	if err != nil || !srcContentFileIsValid {
+	if err := isValidFile(*pathSourceContentFile, false); err != nil {
 		logger.Error("source content file is not valid", "file", *pathSourceContentFile, "error", err)
 		os.Exit(1)
 	}
 
-	sourceBytes := make([]byte, 16384)
-	f, err := os.Open(*pathSourceContentFile)
+	sourceBytes, err := os.ReadFile(*pathSourceContentFile)
 	if err != nil {
 		logger.Error("failed to open source content file", "file", *pathSourceContentFile, "error", err)
 		os.Exit(1)
 	}
-	defer f.Close()
-
-	n, err := io.ReadFull(f, sourceBytes)
-	if err != nil {
-		logger.Error("failed to read source content file", "file", *pathSourceContentFile, "error", err)
-		os.Exit(1)
-	}
-	logger.Info("read bytes from source", "n", n)
-
 	sourceBytesReader := bytes.NewReader(sourceBytes)
 
 	// read in the encoder configuration parameters from the JSON file
-	encConfFileIsValid, err := isValidFile(*pathEncoderConfigFile)
-	if err != nil || !encConfFileIsValid {
+	if err := isValidFile(*pathEncoderConfigFile, false); err != nil {
 		logger.Error("encoding config file is not valid", "file", *pathEncoderConfigFile, "error", err)
 		os.Exit(1)
 	}
 
-	fileBytes, err := os.ReadFile(*pathEncoderConfigFile)
+	configFileBytes, err := os.ReadFile(*pathEncoderConfigFile)
 	if err != nil {
 		logger.Error("error reading config file", "file", *pathEncoderConfigFile, "error", err)
 		os.Exit(1)
 	}
 
-	encConfigFileReader := bytes.NewReader(fileBytes)
+	encConfigFileReader := bytes.NewReader(configFileBytes)
 	enc, err := cmmf_encoder.NewETSIEncoder(sourceBytesReader, encConfigFileReader)
 	if err != nil {
 		logger.Error("error creating encoder", "error", err)
 		os.Exit(1)
 	}
 
-	// write the encoded bitstream
-	var outBitstream bytes.Buffer
-	outBitstreamWriter := bufio.NewWriter(&outBitstream)
-	err = enc.EncodeVariant("cmmf-a", outBitstreamWriter)
-	if err != nil {
-		logger.Error("error encoding the 'cmmf-a' variant", "error", err)
-		os.Exit(1)
-	}
-	err = outBitstreamWriter.Flush()
-	if err != nil {
-		logger.Error("error while attempting to flush the buffered writer", "error", err)
+	if err := isValidFile(*pathEncodedOutputDir, true); err != nil {
+		logger.Error("encoding output dir is not valid", "dir_path", *pathEncodedOutputDir, "error", err)
 		os.Exit(1)
 	}
 
-	err = os.WriteFile(*pathEncodedOutputFile, outBitstream.Bytes(), 0666)
-	if err != nil {
-		logger.Error("failed to write encoded bitstream file", "file", *pathEncodedOutputFile, "error", err)
-		os.Exit(1)
+	// write the encoded bitstream, 3 variants
+	bitstreamVariants := []string{"cmmf-a", "cmmf-b", "cmmf-c"}
+	for _, bitstreamVariant := range bitstreamVariants {
+		outFileName := fmt.Sprintf(
+			"%s/%s.%s",
+			*pathEncodedOutputDir,
+			filepath.Base(*pathSourceContentFile),
+			bitstreamVariant,
+		)
+		outFile, err := os.Create(outFileName)
+		if err != nil {
+			logger.Error("error creating output file", "file", outFileName, "error", err)
+		}
+
+		err = enc.EncodeVariant(bitstreamVariant, outFile)
+		if err != nil {
+			logger.Error("error encoding a CMMF bitstream variant", "variant", bitstreamVariant, "error", err)
+			os.Exit(1)
+		}
+
+		err = outFile.Close()
+		if err != nil {
+			logger.Error("error closing output file", "file", outFileName, "error", err)
+		}
 	}
+
 }

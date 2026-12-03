@@ -51,20 +51,6 @@ func writeSubatomHeader(buffer []byte, subatomType SubatomID, subatomSize uint32
 	return 1 + sizeNumBytes
 }
 
-// getSubatomHeader will create and return a byte slice that contains a
-// subatom header. The byte slice will contain only the header.
-//
-// `subatomType` is the subatomID for this type of subatom.
-// `subatomSize` should be the number of bytes the subatom will have (not
-// including this header)
-//
-// This function currently only implements a subset of the ETSI CMMF profile.
-func getSubatomHeader(subatomType SubatomID, subatomSize uint32) (header []byte) {
-	header = make([]byte, calculateSubatomHeaderSize(subatomSize))
-	writeSubatomHeader(header, subatomType, subatomSize)
-	return header
-}
-
 // calculateBytesRequiredToStoreNum returns the number of bytes required to store `number`.
 func calculateBytesRequiredToStoreNum(number uint32) int {
 	switch {

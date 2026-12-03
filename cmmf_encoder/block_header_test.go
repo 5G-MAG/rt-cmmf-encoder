@@ -31,10 +31,10 @@ func blockHeader_getETSIConfigWithProfile() *ETSIConfig {
 
 func TestBlockHeader_Serialize(t *testing.T) {
 	type args struct {
-		pCount        byte
-		blockSize     uint32
-		symbolSize    uint32
-		encoderConfig *ETSIConfig
+		blockNumSymbols byte
+		blockSize       uint32
+		symbolSize      uint32
+		encoderConfig   *ETSIConfig
 	}
 	tests := []struct {
 		name string
@@ -49,7 +49,7 @@ func TestBlockHeader_Serialize(t *testing.T) {
 				0x00,                   // hardcoded
 				0x00, 0x4c, 0x4b, 0x40, // block_size
 				0x00, 0x00, 0x4c, 0x98, // block_symbol_size
-				0x3f, 0xc0, 0x18, // final hardcoded bytes including pcount, block mask
+				0x3f, 0xc0, 0x18, // final hardcoded bytes including blockNumSymbols, block mask
 			},
 		},
 		{
@@ -60,7 +60,7 @@ func TestBlockHeader_Serialize(t *testing.T) {
 				0x00,                   // hardcoded
 				0xff, 0xff, 0xff, 0xff, // block_size
 				0x01, 0x01, 0x01, 0x01, // block_symbol_size
-				0x3f, 0xc0, 0x18, // final hardcoded bytes including pcount, block mask
+				0x3f, 0xc0, 0x18, // final hardcoded bytes including blockNumSymbols, block mask
 			},
 		},
 		{
@@ -71,18 +71,18 @@ func TestBlockHeader_Serialize(t *testing.T) {
 				0x00,                   // hardcoded
 				0x00, 0x1e, 0x84, 0x80, // block_size
 				0x00, 0x26, 0x25, 0xa0, // block_symbol_size
-				0x25, 0x80, 0x18, // final hardcoded bytes including pcount, block mask
+				0x25, 0x80, 0x18, // final hardcoded bytes including blockNumSymbols, block mask
 			},
 		},
 		{
-			name: "Don't check insufficient pcount",
+			name: "Don't check insufficient blockNumSymbols",
 			args: args{12, 12e6, 100, blockHeader_getETSIConfigWithProfile()},
 			want: []byte{
 				0x50, 0x0c, // subatom header
 				0x00,                   // hardcoded
 				0x00, 0xb7, 0x1b, 0x00, // block_size
 				0x00, 0x00, 0x00, 0x64, // block_symbol_size
-				0x03, 0x00, 0x18, // final hardcoded bytes including pcount, block mask
+				0x03, 0x00, 0x18, // final hardcoded bytes including blockNumSymbols, block mask
 			},
 		},
 		{
@@ -93,7 +93,7 @@ func TestBlockHeader_Serialize(t *testing.T) {
 				0x00,                   // hardcoded
 				0xff, 0xff, 0xff, 0xff, // block_size
 				0xff, 0xff, 0xff, 0xff, // block_symbol_size
-				0x3f, 0xc0, 0x18, // final hardcoded bytes including pcount, block mask
+				0x3f, 0xc0, 0x18, // final hardcoded bytes including blockNumSymbols, block mask
 			},
 		},
 		{
@@ -104,7 +104,7 @@ func TestBlockHeader_Serialize(t *testing.T) {
 				0x00,                   // hardcoded
 				0x00, 0x00, 0x00, 0x00, // block_size
 				0x00, 0x00, 0x00, 0x00, // block_symbol_size
-				0x00, 0x00, 0x18, // final hardcoded bytes including pcount, block mask
+				0x00, 0x00, 0x18, // final hardcoded bytes including blockNumSymbols, block mask
 			},
 		},
 	}
@@ -113,7 +113,7 @@ func TestBlockHeader_Serialize(t *testing.T) {
 		t.Run(tt.name, func(t *testing.T) {
 			blockHeader := NewBlockHeaderFromEncoderConfig(
 				tt.args.encoderConfig,
-				tt.args.pCount,
+				tt.args.blockNumSymbols,
 				tt.args.blockSize,
 				tt.args.symbolSize,
 			)

@@ -35,15 +35,15 @@ func checkValidBlockSize(blockSize int) error {
 	return nil
 }
 
-// checkValidPcount checks if `pcount` is a valid number of symbols into which
+// checkValidBlockNumSymbols checks if `blockNumSymbols` is a valid number of symbols into which
 // to split a source block. After you call this function it'll be safe to cast
-// `pcount` to a uint8.
+// `blockNumSymbols` to uint8.
 //
 // For now, this function only implements a subset of the spec.
-func checkValidPcount(pcount int) error {
-	if pcount < minPcount || pcount > maxPcount {
-		return fmt.Errorf("invalid pcount: %d not in range [%d, %d]",
-			pcount, minPcount, maxPcount)
+func checkValidBlockNumSymbols(blockNumSymbols int) error {
+	if blockNumSymbols < minBlockNumSymbols || blockNumSymbols > maxBlockNumSymbols {
+		return fmt.Errorf("invalid blockNumSymbols: %d not in range [%d, %d]",
+			blockNumSymbols, minBlockNumSymbols, maxBlockNumSymbols)
 	}
 	return nil
 }
@@ -61,21 +61,22 @@ func checkValidSymbolSize(symbolSize int) error {
 	return nil
 }
 
-// checkValidPsize returns an error if the `psize` is invalid.
+// checkValidPacketSize returns an error if the packet size is invalid.
 //
-// It will check that the `psize` is within the range of possible values and
+// It will check that the `packetSize` is within the range of possible values and
 // that it is large enough to contain all headers and the coded_symbol.
 //
 // For now, this function only implements a subset of the spec.
-func checkValidPsize(psize int, pcount byte, symbolSize uint32) error {
-	if psize < minPsize || psize > maxPsize {
-		return fmt.Errorf("psize %d not in range [%d, %d]", psize, minPsize, maxPsize)
+func checkValidPacketSize(packetSize int, blockNumSymbols byte, symbolSize uint32) error {
+	if packetSize < minPacketSize || packetSize > maxPacketSize {
+		return fmt.Errorf("packetSize %d not in range [%d, %d]", packetSize, minPacketSize, maxPacketSize)
 	}
 
-	headSize := calculatePacketHeaderSize(pcount, symbolSize)
+	headSize := calculatePacketHeaderSize(blockNumSymbols, symbolSize)
 
-	if psize < headSize+int(symbolSize) {
-		return fmt.Errorf("psize %d too small to fit pcount %d/symbolSize %d", psize, pcount, symbolSize)
+	if packetSize < headSize+int(symbolSize) {
+		return fmt.Errorf("packetSize %d too small to fit blockNumSymbols %d/symbolSize %d",
+			packetSize, blockNumSymbols, symbolSize)
 	}
 
 	return nil
